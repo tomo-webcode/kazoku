@@ -33,6 +33,14 @@
   .next .when { font-size:26px; font-weight:bold; margin:4px 0; color:#6B3F1D; }
   .next .left { display:inline-block; background:#fff; border-radius:999px; padding:4px 14px; font-weight:bold; color:var(--red); font-size:17px; }
   .next .memo { font-size:14px; margin-top:8px; color:#6B3F1D; }
+  .next .edit { font-size:12px; color:#8A5A33; background:none; text-decoration:underline; margin-top:6px; }
+  .attend { background:#fff; border-radius:14px; padding:10px; margin-top:10px; }
+  .attend .who { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; font-size:13px; }
+  .attend .who span { background:#FFF8F0; border-radius:999px; padding:4px 10px; }
+  .attend .who .ok { background:#E8F5EC; color:#3E7A50; } .attend .who .inin { background:#F1ECF7; color:#6B5294; }
+  .attend .row .btn { font-size:15px; padding:10px 4px; }
+  .attend .btn.on { outline:3px solid var(--accent); font-weight:bold; }
+  .attline { text-align:center; font-size:14px; color:var(--sub); margin:-4px 0 6px; line-height:1.6; }
   /* 決定事項 */
   .kettei .title { font-size:19px; font-weight:bold; text-align:center; margin:2px 0 10px; line-height:1.4; }
   .kettei .title small { display:block; font-size:14px; color:var(--sub); font-weight:normal; }
@@ -219,15 +227,56 @@ function heroHtml(next) {
 }
 
 function nextHtml(next) {
-  if (!next) return '<div class="card next"><div class="lbl">次の家族会議</div><div class="when" style="font-size:18px">まだ決まっていません</div>' +
-    (isParent() ? '<button class="btn ghost" onclick="editNext()">📅 次の会議を決める</button>' : '') + '</div>';
+  if (!next) return '<div class="card next">' + pic('02') + '<div><div class="lbl">📅 次の家族会議</div><div class="when" style="font-size:18px">まだ決まっていません</div>' +
+    (isParent() ? '<button class="btn ghost" onclick="editNext()">📅 次の会議を決める</button>' : '') + '</div></div>';
   const now = Date.now(), d = Math.round((startOfDay(next.t) - startOfDay(now)) / 86400000);
   let left = d > 1 ? 'あと ' + d + ' 日' : d === 1 ? 'あした！' : d === 0 ? (next.t > now ? 'きょう！ あと ' + Math.ceil((next.t - now) / 3600000) + ' 時間' : 'きょう！') : '日にちがすぎています';
-  return '<div class="card next" onclick="' + (isParent() ? 'editNext()' : '') + '">' + pic('02') + '<div>' +
+  return '<div class="card next">' + pic('02') + '<div>' +
     '<div class="lbl">📅 次の家族会議</div>' +
     '<div class="when">' + md(next.t) + (hasTime(next.t) ? ' ' + hm(next.t) : '') + '</div>' +
     '<span class="left">' + left + '</span>' +
-    (next.memo ? '<div class="memo">話し合うこと：' + esc(next.memo) + '</div>' : '') + '</div></div>';
+    (next.memo ? '<div class="memo">話し合うこと：' + esc(next.memo) + '</div>' : '') +
+    (isParent() ? '<button class="edit" onclick="editNext()">✏️ 日時を変える</button>' : '') +
+    attendHtml(next) + '</div></div>';
+}
+
+// ---------- 出欠 ----------
+const ATT = { '出席': '🙋', '委任': '🙇' };
+function attendHtml(m) {
+  const a = m.attend || {}, mine = me && a[me] ? a[me].s : '';
+  const who = S.settings.family.map(n => {
+    const x = a[n];
+    return '<span class="' + (x ? (x.s === '出席' ? 'ok' : 'inin') : '') + '">' + (x ? ATT[x.s] : '❔') + ' ' + esc(n) + (x && x.s === '委任' ? '（委任）' : '') + '</span>';
+  }).join('');
+  return '<div class="attend"><div class="who">' + who + '</div>' +
+    (me ? '<div class="row"><button class="btn' + (mine === '出席' ? ' on' : '') + '" onclick="attendYes(\'' + m.id + '\')">🙋 出席します</button>' +
+      '<button class="btn' + (mine === '委任' ? ' on' : '') + '" onclick="attendNo(\'' + m.id + '\')">🙇 欠席します（委任）</button></div>' : '') + '</div>';
+}
+function attendYes(id) {
+  const m = S.meetings.find(x => x.id === id), mine = (m.attend || {})[me];
+  if (mine && mine.s === '出席') return save('setAttend', id, me, '', '').then(() => toast('出欠を取り消しました'));
+  save('setAttend', id, me, '出席', '').then(() => toast('🙋 ' + me + '：出席します'));
+}
+function attendNo(id) {
+  const m = S.meetings.find(x => x.id === id), mine = (m.attend || {})[me];
+  modal('<div class="q">🙇 欠席します</div>' +
+    '<div class="tip center">会議で決まったことは、出席した人におまかせ（委任）します。決まったことは守ります。</div>' +
+    '<label>会議で伝えてほしいこと（なくてもOK）</label><textarea id="atMsg" placeholder="例：スマホの時間は、テスト前だけ短くしてもいいです">' + esc(mine && mine.msg || '') + '</textarea>' +
+    '<button class="btn main" onclick="doAttendNo(\'' + id + '\')">欠席して、委任します</button>' +
+    (mine ? '<button class="btn ghost" onclick="closeModal();save(\'setAttend\',\'' + id + '\',me,\'\',\'\').then(()=>toast(\'出欠を取り消しました\'))">出欠を取り消す</button>' : '') +
+    '<button class="btn ghost" onclick="closeModal()">やめる</button>');
+}
+function doAttendNo(id) {
+  const msg = document.getElementById('atMsg').value.trim();
+  closeModal();
+  save('setAttend', id, me, '委任', msg).then(() => party('08', '委任しました', '決まったことは、アプリで見てね' + (msg ? '<br>伝言も会議で伝えます' : '')));
+}
+function attendLine(a) {
+  const names = Object.keys(a || {});
+  if (!names.length) return '';
+  const by = st => names.filter(n => a[n].s === st).map(esc).join('・');
+  const msgs = names.filter(n => a[n].msg).map(n => '💬 ' + esc(n) + 'から：' + esc(a[n].msg)).join('<br>');
+  return '<div class="attline">' + (by('出席') ? '🙋 出席：' + by('出席') : '') + (by('委任') ? '<br>🙇 欠席（委任）：' + by('委任') : '') + (msgs ? '<br>' + msgs : '') + '</div>';
 }
 
 function ketteiHtml(cur, done) {
@@ -235,7 +284,7 @@ function ketteiHtml(cur, done) {
   const others = done.filter(m => m.id !== cur.id).reverse();
   return '<div class="card kettei">' +
     '<h2><span>📋 決定事項</span>' + (isParent() ? '<button class="edit" onclick="openEditor(\'' + cur.id + '\')">✏️ 直す</button>' : '') + '</h2>' +
-    '<div class="title">' + pic('03') + ymd(cur.t).replace(/（.）/, '') + '<br>家族会議決定事項！！</div>' +
+    '<div class="title">' + pic('03') + ymd(cur.t).replace(/（.）/, '') + '<br>家族会議決定事項！！</div>' + attendLine(cur.attend) +
     decidedHtml(cur.decided) +
     bulletHtml('🤔 話し合ったこと（まだ決まっていない）', cur.discussed) +
     bulletHtml('📝 次までの宿題', cur.todo) +
@@ -551,6 +600,10 @@ function openEditor(meetingId, opt) {
   // 手で書くとき、きょうが予定の会議の日なら、その会議として保存する
   const sameDay = next && Math.abs(next.t - Date.now()) < 12 * 3600000 ? next.id : '';
   ED = { id: m ? m.id : opt.id || sameDay, menu: [], promises: [] };
+  // 出欠：前もって押してあればそれ、押していない人は「出席」にしておく（会議の場で直せる）
+  const base = (S.meetings.find(x => x.id === ED.id) || {}).attend || {};
+  ED.attend = {};
+  S.settings.family.forEach(n => { ED.attend[n] = base[n] ? Object.assign({}, base[n]) : { s: '出席' }; });
   let decided = m ? m.decided : '', discussed = m ? m.discussed : '', todo = m ? m.todo : '', nextT = 0;
   if (ai) {
     decided = ai.decided.map(c => c.category + '\n' + c.items.map(i => '・' + i).join('\n')).join('\n');
@@ -562,6 +615,7 @@ function openEditor(meetingId, opt) {
   const t = m ? m.t : opt.t || (sameDay ? next.t : Date.now());
   modal('<div class="q">📋 家族会議の決定事項</div>' +
     '<label>会議の日時</label><input type="datetime-local" id="edT" value="' + localInput(t) + '">' +
+    '<label>出欠（押すと 出席 ⇔ 欠席（委任） が変わる）</label><div class="chips" id="edAtt">' + edAttHtml() + '</div>' +
     '<label>決まったこと（見出しの行と、「・」で始まる行）</label><textarea class="big" id="edDecided" placeholder="📱 スマホ&#10;・スマホは夜10時まで">' + esc(decided) + '</textarea>' +
     '<label>話し合ったこと（まだ決まっていない）</label><textarea id="edDiscussed">' + esc(discussed) + '</textarea>' +
     '<label>次までの宿題</label><textarea id="edTodo">' + esc(todo) + '</textarea>' +
@@ -576,12 +630,16 @@ function openEditor(meetingId, opt) {
     '<button class="btn ghost" onclick="if(confirm(\'書いたものは消えます。やめますか？\'))closeModal()">やめる</button>');
   modalLock = true;
 }
+function edAttHtml() {
+  return S.settings.family.map(n => { const x = ED.attend[n]; return '<button class="chip' + (x.s === '出席' ? ' on' : '') + '" onclick="edAttToggle(\'' + esc(n) + '\')">' + ATT[x.s] + ' ' + esc(n) + (x.s === '委任' ? '（委任）' : '') + '</button>'; }).join('');
+}
+function edAttToggle(n) { ED.attend[n].s = ED.attend[n].s === '出席' ? '委任' : '出席'; document.getElementById('edAtt').innerHTML = edAttHtml(); }
 function saveEditor() {
   const v = id => document.getElementById(id).value;
   const menu = [...document.querySelectorAll('.edMenu:checked')].map(c => { const x = Object.assign({}, ED.menu[+c.dataset.i]); delete x.old; return x; });
   const promises = [...document.querySelectorAll('.edProm:checked')].map(c => ED.promises[+c.dataset.i]);
   const nextT = fromInput(v('edNext'));
-  const m = { id: ED.id, t: fromInput(v('edT')) || Date.now(), decided: v('edDecided'), discussed: v('edDiscussed'), todo: v('edTodo'), menu: menu, promises: promises };
+  const m = { id: ED.id, t: fromInput(v('edT')) || Date.now(), decided: v('edDecided'), discussed: v('edDiscussed'), todo: v('edTodo'), menu: menu, promises: promises, attend: ED.attend };
   if (nextT) m.next = { t: nextT };
   if (!lines(m.decided).length && !confirm('決まったことが空です。このまま保存しますか？')) return;
   modalLock = false;
