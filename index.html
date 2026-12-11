@@ -495,11 +495,26 @@ function recInner() {
   return '<h2>🎙️ 家族会議</h2>' +
     (REC.on ? '<div><span class="dot"></span>録音中</div>' : '<div>録音をおわりました</div>') +
     '<div class="clock">' + clock + '</div>' +
-    (REC.on ? '<button class="btn red" onclick="stopRec()">⏹ 会議をおわる</button><div class="tip">画面を消さないでね。5分ごとに文字にして保存しています。</div>'
+    (REC.on ? '<button class="btn red" onclick="stopRec()">⏹ 会議をおわる</button><div class="tip">画面を消さないでね。5分ごとに文字にして保存しています。</div>' +
+      '<button class="btn ghost" onclick="discardRec()">🗑 録音をやめて、すてる（テストのとき）</button>'
       : allOk ? '<button class="btn main" onclick="doSummarize(REC.meetingId, REC.meetingT)">📋 決定事項にまとめる</button>'
       : REC.parts.some(p => p.status === 'ng') ? '<div class="tip err">送れなかった分があります。「もう一度送る」を押してね。</div>' : '<div class="tip">文字にしています。少し待ってね…</div>') +
     '<div class="parts">' + parts + '</div>' +
-    (!REC.on ? '<button class="btn ghost" onclick="if(confirm(\'録音の画面をとじますか？（文字はスプレッドシートに残っています）\')){REC.parts=[];window.onbeforeunload=null;render()}">とじる</button>' : '');
+    (!REC.on ? '<button class="btn ghost" onclick="discardRec()">🗑 この録音をすてる</button>' : '');
+}
+// 録音をすてる：止めて、文字起こしも消す（テストのとき・やり直したいとき）
+function discardRec() {
+  if (!confirm('この録音と、文字にした分をすてますか？（元にはもどせません）')) return;
+  if (REC.on) {
+    REC.on = false; clearTimeout(REC.segTimer); clearInterval(REC.timer);
+    if (REC.mr && REC.mr.state === 'recording') { REC.mr.onstop = null; REC.mr.stop(); }
+    if (REC.stream) REC.stream.getTracks().forEach(t => t.stop());
+    if (REC.wake) { REC.wake.release().catch(() => {}); REC.wake = null; }
+  }
+  const id = REC.meetingId;
+  REC.parts = []; window.onbeforeunload = null; render();
+  // 送っている途中の分があとから保存されることがあるので、1分後にもう一度消す
+  call('deleteTranscript', id).then(() => { toast('🗑 録音をすてました'); setTimeout(() => call('deleteTranscript', id).catch(() => {}), 60000); }).catch(e => toast('エラー：' + e.message));
 }
 function drawRec() { const c = document.getElementById('recCard'); if (c) c.innerHTML = recInner(); }
 function retry(seq) { upload(REC.parts.find(p => p.seq === seq)); }
