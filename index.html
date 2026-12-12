@@ -332,12 +332,30 @@ function moneyHtml() {
 
 function meetingHtml(next) {
   if (REC.on || REC.parts.length) return '<div class="card rec" id="recCard">' + recInner() + '</div>';
-  return '<div class="card"><h2><span>' + pic('12') + '家族会議をする</span></h2>' +
+  return pendingHtml() + '<div class="card"><h2><span>' + pic('12') + '家族会議をする</span></h2>' +
     (!S.keys.gemini || !S.keys.claude ? '<div class="empty">録音のまとめを使うには、APIキーを入れてね（' + (!S.keys.gemini ? 'Gemini ' : '') + (!S.keys.claude ? 'Claude' : '') + '）</div>' : '') +
     '<button class="btn main" onclick="startRec()">🎙️ 録音して会議をはじめる</button>' +
     '<div class="tip">はじめに「録音するね」と家族に伝えてね。録音中は画面を消さないでね（5分ごとに文字にしていきます）。</div>' +
     '<div class="row"><button class="btn ghost" onclick="openPaste()">📄 文字を貼ってまとめる</button><button class="btn ghost" onclick="openEditor()">✍️ 手で書く</button></div>' +
     '</div>';
+}
+
+// 保存されているけど、まだ決定事項にしていない録音
+function pendingHtml() {
+  const p = S.pending || {}, ids = Object.keys(p);
+  if (!ids.length || !isParent()) return '';
+  return '<div class="card rec">' + pic('12') + '<h2 style="justify-content:center">🎙️ まとめていない録音があります</h2>' + ids.map(id => {
+    const x = p[id], m = S.meetings.find(mm => mm.id === id), t = m ? m.t : x.first;
+    return '<div class="kid" style="text-align:left"><div class="nm"><span>' + md(t) + ' ' + hm(t) + 'の会議</span></div>' +
+      '<div class="detail">' + hm(x.first) + '〜' + hm(x.last) + 'に録音／' + x.chars.toLocaleString() + '文字</div>' +
+      '<button class="btn main" onclick="doSummarize(\'' + id + '\',' + t + ')">📋 決定事項にまとめる</button>' +
+      '<div class="row"><button class="btn ghost" onclick="showTranscript(\'' + id + '\')">文字を見る</button>' +
+      '<button class="btn ghost" onclick="dropPending(\'' + id + '\')">🗑 すてる</button></div></div>';
+  }).join('') + '</div>';
+}
+function dropPending(id) {
+  if (!confirm('この録音の文字をすてますか？（元にはもどせません）')) return;
+  call('deleteTranscript', id).then(load).then(() => toast('🗑 録音をすてました'));
 }
 
 function logHtml() {
