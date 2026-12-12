@@ -320,12 +320,13 @@ function promiseHtml() {
 
 function moneyHtml() {
   return '<div class="card"><h2><span>' + pic('09') + 'おこづかい（まだ受け取っていない分）</span></h2>' + S.settings.kids.map(k => {
-    const b = S.balance[k] || { plus: 0, minus: 0, count: {} }, ls = S.lastSettle[k];
-    const total = b.plus - b.minus;
+    const b = S.balance[k] || { plus: 0, minus: 0, gift: 0, count: {}, gifts: {} }, ls = S.lastSettle[k];
+    const total = b.plus - b.minus + (b.gift || 0);
+    const gifts = Object.keys(b.gifts || {}).map(n => '<span class="plus">' + esc(n) + 'の罰金から ＋' + yen(b.gifts[n]) + '</span>').join('　');
     const cnt = Object.keys(b.count).map(n => esc(n) + ' ' + b.count[n] + '回').join('、');
     return '<div class="kid"><div class="nm"><span>' + esc(k) + '</span><span class="total">' + yen(total) + '</span></div>' +
       '<div class="detail"><span class="plus">お手伝い ＋' + yen(b.plus) + '</span>　<span class="minus">罰金 −' + yen(b.minus) + '</span>' +
-      (cnt ? '<br>' + cnt : '') + '<br>前に受け取った日：' + (ls ? md(ls.t) + '（' + yen(ls.yen) + '）' : 'まだ') + '</div>' +
+      (gifts ? '<br>' + gifts : '') + (cnt ? '<br>' + cnt : '') + '<br>前に受け取った日：' + (ls ? md(ls.t) + '（' + yen(ls.yen) + '）' : 'まだ') + '</div>' +
       (me === k ? '<button class="btn main" onclick="openSettle(\'' + esc(k) + '\',' + total + ')">🙏 受け取りました（ありがとう）</button>' : '') + '</div>';
   }).join('') + '<div class="tip">おこづかいを受け取ったら、本人が「受け取りました」を押してね。0円からまた数えます。</div></div>';
 }
@@ -411,7 +412,8 @@ function doRecord(each) {
     const ids = s.records.filter(r => !before.has(r.id)).map(r => r.id);
     toast((m.kind === '罰金' ? '⚠️ ' : '🎉 ') + who.join('・') + '：' + m.name + (m.kind === '罰金' ? '' : ' ありがとう！'), ids);
     if (m.kind === 'お手伝い') party('07', 'お手伝い、ありがとう！', who.map(esc).join('・') + '：' + esc(m.name) + '<br>＋' + yen(each * times) + (who.length > 1 ? '（ひとり）' : ''));
-    else party('06', 'あちゃー…', who.map(esc).join('・') + '：' + esc(m.name) + '<br>−' + yen(each * times) + '<br>次は気をつけようね');
+    else party('06', 'あちゃー…', who.map(esc).join('・') + '：' + esc(m.name) + '<br>−' + yen(each * times) + '<br>' +
+      (who.some(w => S.settings.parents.includes(w)) ? S.settings.kids.map(esc).join('・') + 'のおこづかいに<br>ひとり＋' + yen(each * times / S.settings.kids.length) + 'ずつ入ります' : '次は気をつけようね'));
   });
 }
 function removeRec(id) {
