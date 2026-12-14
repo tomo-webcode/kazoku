@@ -41,6 +41,8 @@
   .attend .row .btn { font-size:15px; padding:10px 4px; }
   .attend .btn.on { outline:3px solid var(--accent); font-weight:bold; }
   .attline { text-align:center; font-size:14px; color:var(--sub); margin:-4px 0 6px; line-height:1.6; }
+  .hero { display:flex; align-items:center; gap:10px; padding:10px 14px; }
+  .hero img { width:96px; height:96px; object-fit:contain; flex:none; }
   /* 決定事項 */
   .kettei .title { font-size:19px; font-weight:bold; text-align:center; margin:2px 0 10px; line-height:1.4; }
   .kettei .title small { display:block; font-size:14px; color:var(--sub); font-weight:normal; }
@@ -202,7 +204,8 @@ function render() {
   const next = S.meetings.filter(m => m.status === '予定').slice(-1)[0];
   const cur = done.find(m => m.id === showMeeting) || done[done.length - 1];
   const recNow = REC.on || REC.parts.length;
-  let h = recNow ? meetingHtml(next) : '';   // 会議中は録音の画面を上に
+  let h = heroHtml(next);   // 会議の前の日と当日だけ声かけ
+  h += recNow ? meetingHtml(next) : '';   // 会議中は録音の画面を上に
   h += menuHtml();
   h += promiseHtml();
   h += moneyHtml();
@@ -212,6 +215,16 @@ function render() {
   h += logHtml();
   document.getElementById('main').innerHTML = h;
   if (!me) chooseMe();
+}
+
+function heroHtml(next) {
+  if (!next) return '';
+  let say;
+  const d = startOfDay(next.t) - startOfDay(Date.now());
+  if (d === 0) say = 'きょうは家族会議だよ！<br>' + hm(next.t) + 'に集まってね';
+  else if (d === 86400000) say = 'あしたは家族会議だよ。<br>' + (hasTime(next.t) && new Date(next.t).getHours() < 10 ? '早起きしてね' : '話したいこと、考えておいてね');
+  else return '';
+  return '<div class="card hero">' + pic('01') + '<div class="bubble">' + say + '</div></div>';
 }
 
 function nextHtml(next) {
